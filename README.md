@@ -1,58 +1,64 @@
 # Shifter
 
-Visualizzatore di immagini e clip video nativo per macOS, leggero, velocissimo e senza dipendenze esterne. Ispirato al classico Visualizzatore Foto di Windows: apri un file dal Finder e scorri istantaneamente tutta la cartella.
+Image visualizer for macOS, built as a lightweight alternative to the Photos app and native Finder / Preview viewing. Designed after the OG Windows Photo Viewer: open a file from Finder and easily **shift(er)** through the entire folder.
 
-## Funzionalità principali
+Written natively in Swift to avoid external dependencies and keep startup instant.
 
-- **Navigazione immediata della cartella**: apri una foto dal Finder e sfoglia automaticamente tutti i media nella stessa cartella con ordinamento naturale (identico al Finder).
-- **Sincronizzazione live col Finder**: se elimini, aggiungi o rinomini file direttamente nel Finder, Shifter aggiorna la galleria in tempo reale.
-- **Zero dipendenze esterne**: scritto interamente in Swift + AppKit / ImageIO / AVKit nativi macOS, con pre-caricamento in background delle immagini adiacenti.
-- **Formati supportati**: JPG, PNG, HEIC/HEIF, WebP, GIF animate (anche WebP/APNG animati), TIFF, BMP, ICO, AVIF, RAW (DNG, CR2, CR3, NEF, ARW, ecc.), SVG e brevi clip video (MP4, MOV, M4V).
-- **Barra controlli classica**: barra inferiore fissa con zoom, precedente/successiva, presentazione/riproduzione, rotazione 90° sinistra/destra, ribaltamento, barra miniature, info, mostra nel Finder, copia e Cestino.
-- **Eliminazione sicura con Annulla**: `⌫` o `⌘⌫` sposta nel Cestino di macOS e passa subito alla foto successiva; `⌘Z` ripristina immediatamente il file dal Cestino.
-- **Barra miniature (filmstrip)**: attivabile in basso con `T` per saltare rapidamente tra centinaia di foto.
-- **Presentazione (Slideshow)**: avvio/pausa con `S` (o `Spazio` sulle foto), con intervallo regolabile dal menu (`2s`, `3s`, `5s`, `10s`).
+## Key Features
 
-## Scorciatoie da tastiera
+- **Instant folder browsing**: Open any image from Finder and immediately browse all media in the same folder with natural sorting (matching Finder).
+- **Live Finder sync**: Delete, add, or rename files directly in Finder and Shifter updates the gallery in real time.
+- **Zero external dependencies**: Written purely in Swift with native macOS frameworks (AppKit, ImageIO, AVKit, QuartzCore), with background preloading of adjacent images.
+- **Supported formats**: JPG, PNG, HEIC/HEIF, WebP, animated GIF (plus animated WebP/APNG), TIFF, BMP, ICO, AVIF, RAW (DNG, CR2, CR3, NEF, ARW, etc.), SVG, and short video clips (MP4, MOV, M4V).
+- **Classic control bar**: Fixed bottom toolbar with zoom, previous/next, slideshow/playback, 90° rotate left/right, flip, filmstrip toggle, info overlay, Reveal in Finder, Copy, and Trash.
+- **Safe deletion with Undo**: `⌫` or `⌘⌫` moves the file to the macOS Trash and advances to the next item; `⌘Z` immediately restores it from Trash.
+- **Collapsible filmstrip**: Toggle the bottom thumbnail strip with `T` to quickly jump across large folders.
+- **Slideshow mode**: Start/stop with `S` (or `Space` on images), with configurable intervals (`2s`, `3s`, `5s`, `10s`) in the menu bar.
 
-| Tasto | Azione |
+## Keyboard Shortcuts
+
+| Key | Action |
 | --- | --- |
-| `←` / `→` (oppure `A` / `D`) | Immagine precedente / successiva |
-| `Home` / `End` | Prima / ultima immagine |
-| `F` / `Invio` / Doppio click | Attiva/disattiva tutto schermo |
-| `Esc` | Ferma presentazione o esci da tutto schermo |
-| `+` / `-` / Rotella mouse / Pinch | Zoom avanti / indietro |
-| `0` / `1` | Adatta alla finestra / Dimensioni reali (100%) |
-| `R` / `L` (oppure `⌘]` / `⌘[`) | Ruota 90° a destra / sinistra |
-| `H` / `V` | Capovolgi orizzontalmente / verticalmente |
-| `⌘S` | Salva rotazione/ribaltamento su disco |
-| `T` | Mostra/nascondi barra miniature |
-| `I` | Cambia overlay informazioni (compatto / EXIF / nascosto) |
-| `Tab` | Nascondi/mostra barre UI (modalità zen) |
-| `S` / `Spazio` | Avvia/ferma presentazione (o play/pausa su video) |
-| `M` | Muta/attiva audio video |
-| `⌫` / `⌘⌫` | Sposta nel Cestino |
-| `⌘Z` | Ripristina ultimo file dal Cestino |
-| `⌘R` | Mostra file nel Finder |
-| `⌘C` | Copia immagine negli appunti |
-| `⌘O` | Apri immagine, video o cartella |
+| `←` / `→` (or `A` / `D`) | Previous / next item |
+| `Home` / `End` | First / last item |
+| `F` / `Return` / Double-click | Toggle fullscreen |
+| `Esc` | Stop slideshow or exit fullscreen |
+| `+` / `-` / Mouse wheel / Pinch | Zoom in / out |
+| `0` / `1` | Fit to window / Actual size (100%) |
+| `R` / `L` (or `⌘]` / `⌘[`) | Rotate 90° clockwise / counter-clockwise |
+| `H` / `V` | Flip horizontal / vertical |
+| `⌘S` | Save rotation/flip to disk |
+| `T` | Toggle bottom filmstrip |
+| `I` | Cycle info overlay (compact / EXIF / hidden) |
+| `Tab` | Hide/show UI bars (zen mode) |
+| `S` / `Space` | Toggle slideshow (or play/pause on videos) |
+| `M` | Mute/unmute video |
+| `⌫` / `⌘⌫` | Move to Trash |
+| `⌘Z` | Restore last trashed file |
+| `⌘R` | Reveal in Finder |
+| `⌘C` | Copy image to clipboard |
+| `⌘O` | Open image, video, or folder |
 
-## Build e installazione
+## Build & Install
 
-Richiede solo i macOS Command Line Tools (`swift`).
+Requires only the macOS Command Line Tools (`swift`).
 
 ```bash
-# Crea il bundle dist/Shifter.app
+# Build the dist/Shifter.app bundle
 make app
 
-# Oppure compila e installa direttamente in /Applications/Shifter.app
+# Or build and install directly to /Applications/Shifter.app
 make install
 ```
 
-Puoi trascinare `dist/Shifter.app` nella cartella **Applicazioni** del Mac per averla nel Launchpad / Libreria App.
+You can drag `dist/Shifter.app` into your Mac's **Applications** folder so it appears in Launchpad / App Library.
 
-### Impostare Shifter come visualizzatore predefinito nel Finder
+### Setting Shifter as the default image viewer in Finder
 
-1. Seleziona un'immagine nel Finder (es. `.jpg` o `.png`) e premi `⌘I` (*Ottieni informazioni*).
-2. Nella sezione **Apri con**, scegli **Shifter.app**.
-3. Clicca su **Modifica tutto…** per aprire sempre quel formato con Shifter.
+1. Select an image in Finder (e.g. `.jpg` or `.png`) and press `⌘I` (*Get Info*).
+2. Under **Open with**, choose **Shifter.app**.
+3. Click **Change All…** to always open that format with Shifter.
+
+## License
+
+Released under the [MIT License](LICENSE).
