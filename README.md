@@ -53,6 +53,9 @@ make app
 
 # Or build and install directly to /Applications/Shifter.app
 make install
+
+# Uninstall Shifter from /Applications and remove its preferences/cache
+make uninstall
 ```
 
 You can drag `dist/Shifter.app` into your Mac's **Applications** folder so it appears in Launchpad / App Library.

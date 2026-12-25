@@ -1,4 +1,4 @@
-.PHONY: build app install open clean
+.PHONY: build app install uninstall open clean
 
 build:
 	swift build -c release
@@ -10,6 +10,9 @@ install: app
 	rm -rf /Applications/Shifter.app
 	cp -R dist/Shifter.app /Applications/Shifter.app
 	@echo "Installato in /Applications/Shifter.app"
+
+uninstall:
+	./scripts/uninstall.sh
 
 open: app
 	open dist/Shifter.app
