@@ -53,9 +53,6 @@ make app
 
 # Or build and install directly to /Applications/Shifter.app
 make install
-
-# Uninstall Shifter from /Applications and remove its preferences/cache
-make uninstall
 ```
 
 You can drag `dist/Shifter.app` into your Mac's **Applications** folder so it appears in Launchpad / App Library.
@@ -65,6 +62,18 @@ You can drag `dist/Shifter.app` into your Mac's **Applications** folder so it ap
 1. Select an image in Finder (e.g. `.jpg` or `.png`) and press `⌘I` (*Get Info*).
 2. Under **Open with**, choose **Shifter.app**.
 3. Click **Change All…** to always open that format with Shifter.
+
+## Uninstall
+
+You can cleanly uninstall Shifter using the included [uninstall script](scripts/uninstall.sh):
+
+```bash
+make uninstall
+# or run the script directly:
+./scripts/uninstall.sh
+```
+
+This quits Shifter if running, unregisters it from Finder's *Open With* menu, removes `Shifter.app` from `/Applications` (and `~/Applications`), and deletes its preferences, cache, and saved state in `~/Library` without touching any of your media files.
 
 ## License
 
