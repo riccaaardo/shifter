@@ -1,8 +1,12 @@
-# Shifter
+<p align="center">
+  <img src="assets/logo.png" alt="Shifter logo" width="128" height="128" />
+</p>
+
+<h1 align="center">Shifter</h1>
 
 Image visualizer for macOS, built as a lightweight alternative to the Photos app and native Finder / Preview viewing. Designed after the OG Windows Photo Viewer: open a file from Finder and easily **shift(er)** through the entire folder.
 
-Written natively in Swift to avoid external dependencies and keep startup instant.
+Written natively in Swift to avoid external dependencies and to be as fast as possible.
 
 ## Key Features
 
