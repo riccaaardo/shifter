@@ -1,23 +1,35 @@
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var windowController: ViewerWindowController!
+    private var windowController: ViewerWindowController?
     private var openedInitialURLs: Bool = false
     private var slideshowIntervalItems: [NSMenuItem] = []
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    private func ensureWindowController() -> ViewerWindowController {
+        if let existing = windowController {
+            return existing
+        }
+        let wc = ViewerWindowController()
+        windowController = wc
+        buildMenuBar(for: wc)
+        return wc
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.appearance = NSAppearance(named: .darkAqua)
+        _ = ensureWindowController()
+    }
 
-        windowController = ViewerWindowController()
-        buildMenuBar()
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let wc = ensureWindowController()
 
         // Handle CLI file arguments if launched from terminal (e.g. Shifter /path/to/photo.jpg)
         let cliPaths = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
         if !cliPaths.isEmpty {
             let urls = cliPaths.map { URL(fileURLWithPath: $0).standardizedFileURL }
             openedInitialURLs = true
-            windowController.open(urls: urls)
+            wc.open(urls: urls)
             return
         }
 
@@ -25,8 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             if !self.openedInitialURLs {
-                self.windowController.showWindow(nil)
-                self.windowController.window?.makeKeyAndOrderFront(nil)
+                let controller = self.ensureWindowController()
+                controller.showWindow(nil)
+                controller.window?.makeKeyAndOrderFront(nil)
                 NSApp.activate(ignoringOtherApps: true)
             }
         }
@@ -35,17 +48,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard !urls.isEmpty else { return }
         openedInitialURLs = true
-        if windowController == nil {
-            windowController = ViewerWindowController()
-            buildMenuBar()
-        }
-        windowController.open(urls: urls)
+        let wc = ensureWindowController()
+        wc.open(urls: urls)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
-            windowController.showWindow(nil)
-            windowController.window?.makeKeyAndOrderFront(nil)
+            let wc = ensureWindowController()
+            wc.showWindow(nil)
+            wc.window?.makeKeyAndOrderFront(nil)
         }
         return true
     }
@@ -54,9 +65,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
+        return true
+    }
+
     // MARK: - Menu Bar
 
-    private func buildMenuBar() {
+    private func buildMenuBar(for windowController: ViewerWindowController) {
         let mainMenu = NSMenu()
 
         // App Menu
@@ -182,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func selectSlideshowInterval(_ sender: NSMenuItem) {
-        windowController.slideshowInterval = TimeInterval(sender.tag)
+        windowController?.slideshowInterval = TimeInterval(sender.tag)
         for item in slideshowIntervalItems {
             item.state = (item.tag == sender.tag) ? .on : .off
         }

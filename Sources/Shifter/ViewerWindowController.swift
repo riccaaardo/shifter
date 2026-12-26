@@ -395,6 +395,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         }
 
         // Delayed spinner if decode takes > 80ms
+        currentMetadata = nil
+        updateUIState()
         let spinnerWork = DispatchWorkItem { [weak self] in
             guard let self = self, self.loadGeneration == gen else { return }
             self.loadingIndicator.startAnimation(nil)

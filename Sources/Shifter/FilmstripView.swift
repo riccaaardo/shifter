@@ -51,21 +51,24 @@ final class FilmstripView: NSView {
             self.delegate?.filmstripView(self, didSelectIndex: idx)
         }
 
+        let topBorderHeight = topBorder.heightAnchor.constraint(equalToConstant: 1)
+        topBorderHeight.priority = .defaultHigh
+
         NSLayoutConstraint.activate([
             backgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
             backgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
             backgroundView.topAnchor.constraint(equalTo: topAnchor),
             backgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
             topBorder.leadingAnchor.constraint(equalTo: leadingAnchor),
             topBorder.trailingAnchor.constraint(equalTo: trailingAnchor),
             topBorder.topAnchor.constraint(equalTo: topAnchor),
-            topBorder.heightAnchor.constraint(equalToConstant: 1),
-
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 1),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
+            topBorderHeight
         ])
     }
 
