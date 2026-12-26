@@ -8,6 +8,12 @@ Image visualizer for macOS, built as a lightweight alternative to the Photos app
 
 Written natively in Swift to avoid external dependencies and to be as fast as possible.
 
+## What is the point of this app?
+
+The built-in **Photos** app on macOS is great, but it only lets you view photos that have been imported into your library. If you just want to browse image files directly — for example from an external hard drive or a local folder — you'd first have to import them onto your Mac, or settle for the (pretty bad) image viewer built into Finder and Preview.
+
+So I built Shifter for that exact reason: to make shifting through images you don't want to import into your Mac library fast and painless.
+
 ## Key Features
 
 - **Instant folder browsing**: Open any image from Finder and immediately browse all media in the same folder with natural sorting (matching Finder).
@@ -75,11 +81,6 @@ make uninstall
 
 This quits Shifter if running, unregisters it from Finder's *Open With* menu, removes `Shifter.app` from `/Applications` (and `~/Applications`), and deletes its preferences, cache, and saved state in `~/Library` without touching any of your media files.
 
-## What is the point of this app?
-
-The built-in **Photos** app on macOS is great, but it only lets you view photos that have been imported into your library. If you just want to browse image files directly — for example from an external hard drive or a local folder — you'd first have to import them onto your Mac, or settle for the (pretty bad) image viewer built into Finder and Preview.
-
-So I built Shifter for that exact reason: to make shifting through images you don't want to import into your Mac library fast and painless.
 
 ## License
 
