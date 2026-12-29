@@ -412,13 +412,31 @@ final class ImageCache {
         }
     }
 
-    // MARK: - Save Transformed Image to Disk
+    // MARK: - Save, Crop & Resize Images
 
-    func saveTransformedImage(cgImage: CGImage, transform: ImageTransform, to url: URL) throws {
-        guard let rendered = renderTransformedCGImage(cgImage, transform: transform) else {
-            throw NSError(domain: "Shifter", code: 10, userInfo: [NSLocalizedDescriptionKey: "Impossibile elaborare l'immagine"])
+    static let writableExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "tiff", "tif", "bmp"]
+
+    func canOverwrite(url: URL) -> Bool {
+        Self.writableExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    func uniqueCopyURL(for originalURL: URL, suffix: String) -> URL {
+        let dir = originalURL.deletingLastPathComponent()
+        let stem = originalURL.deletingPathExtension().lastPathComponent
+        let origExt = originalURL.pathExtension.lowercased()
+        let targetExt = Self.writableExtensions.contains(origExt) ? origExt : "png"
+
+        let fm = FileManager.default
+        var candidate = dir.appendingPathComponent("\(stem)_\(suffix).\(targetExt)")
+        var counter = 2
+        while fm.fileExists(atPath: candidate.path) {
+            candidate = dir.appendingPathComponent("\(stem)_\(suffix)_\(counter).\(targetExt)")
+            counter += 1
         }
+        return candidate
+    }
 
+    func saveCGImage(_ cgImage: CGImage, to url: URL) throws {
         let ext = url.pathExtension.lowercased()
         let utType: UTType
         switch ext {
@@ -427,22 +445,80 @@ final class ImageCache {
         case "heic", "heif": utType = .heic
         case "tiff", "tif": utType = .tiff
         case "bmp": utType = .bmp
-        default: utType = .png
+        default:
+            throw NSError(
+                domain: "Shifter",
+                code: 11,
+                userInfo: [NSLocalizedDescriptionKey: "Formato .\(ext) non sovrascrivibile direttamente — usa Salva copia"]
+            )
         }
 
         guard let dest = CGImageDestinationCreateWithURL(url as CFURL, utType.identifier as CFString, 1, nil) else {
-            throw NSError(domain: "Shifter", code: 11, userInfo: [NSLocalizedDescriptionKey: "Formato non supportato per il salvataggio diretto"])
+            throw NSError(domain: "Shifter", code: 11, userInfo: [NSLocalizedDescriptionKey: "Formato non supportato per il salvataggio"])
         }
 
         var props: [CFString: Any] = [:]
         if utType == .jpeg || utType == .heic {
             props[kCGImageDestinationLossyCompressionQuality] = 0.92
         }
-        CGImageDestinationAddImage(dest, rendered, props as CFDictionary)
+        CGImageDestinationAddImage(dest, cgImage, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else {
             throw NSError(domain: "Shifter", code: 12, userInfo: [NSLocalizedDescriptionKey: "Errore durante il salvataggio del file"])
         }
         invalidate(url: url)
+    }
+
+    func saveTransformedImage(cgImage: CGImage, transform: ImageTransform, to url: URL) throws {
+        guard let rendered = renderTransformedCGImage(cgImage, transform: transform) else {
+            throw NSError(domain: "Shifter", code: 10, userInfo: [NSLocalizedDescriptionKey: "Impossibile elaborare l'immagine"])
+        }
+        try saveCGImage(rendered, to: url)
+    }
+
+    /// Crops `cgImage` (after applying `transform`) using a normalized top-left rect (0..1).
+    func cropImage(_ cgImage: CGImage, transform: ImageTransform, normalizedTopLeftRect rect: CGRect) -> CGImage? {
+        guard let oriented = renderTransformedCGImage(cgImage, transform: transform) else {
+            return nil
+        }
+
+        let w = CGFloat(oriented.width)
+        let h = CGFloat(oriented.height)
+
+        let clampedX = max(0, min(w - 1, (rect.origin.x * w).rounded()))
+        let clampedY = max(0, min(h - 1, (rect.origin.y * h).rounded()))
+        let maxW = w - clampedX
+        let maxH = h - clampedY
+        let clampedW = max(1, min(maxW, (rect.size.width * w).rounded()))
+        let clampedH = max(1, min(maxH, (rect.size.height * h).rounded()))
+
+        let pixelRect = CGRect(x: clampedX, y: clampedY, width: clampedW, height: clampedH)
+        return oriented.cropping(to: pixelRect)
+    }
+
+    /// Resizes `cgImage` (after applying `transform`) to exact pixel dimensions with high-quality interpolation.
+    func resizeImage(_ cgImage: CGImage, transform: ImageTransform, targetWidth: Int, targetHeight: Int) -> CGImage? {
+        guard targetWidth >= 1, targetHeight >= 1,
+              let oriented = renderTransformedCGImage(cgImage, transform: transform) else {
+            return nil
+        }
+
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let ctx = CGContext(
+            data: nil,
+            width: targetWidth,
+            height: targetHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return nil
+        }
+
+        ctx.interpolationQuality = .high
+        ctx.draw(oriented, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
+        return ctx.makeImage()
     }
 
     func renderTransformedCGImage(_ image: CGImage, transform: ImageTransform) -> CGImage? {
@@ -453,7 +529,7 @@ final class ImageCache {
         let outW = transform.swapsDimensions ? origH : origW
         let outH = transform.swapsDimensions ? origW : origH
 
-        let colorSpace = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
         guard let ctx = CGContext(
             data: nil,

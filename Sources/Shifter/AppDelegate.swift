@@ -121,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         imageMenu.addItem(makeItem("Capovolgi orizzontalmente", action: #selector(ViewerWindowController.flipHorizontal), key: "", target: windowController))
         imageMenu.addItem(makeItem("Capovolgi verticalmente", action: #selector(ViewerWindowController.flipVertical), key: "", target: windowController))
         imageMenu.addItem(.separator())
+        imageMenu.addItem(makeItem("Ritaglia… (C)", action: #selector(ViewerWindowController.toggleCropMode), key: "", target: windowController))
+        imageMenu.addItem(makeItem("Ridimensiona… (E)", action: #selector(ViewerWindowController.openResizeSheet), key: "", target: windowController))
+        imageMenu.addItem(.separator())
         imageMenu.addItem(makeItem("Ripristina orientamento", action: #selector(ViewerWindowController.resetTransform), key: "", target: windowController))
         imageItem.submenu = imageMenu
         mainMenu.addItem(imageItem)

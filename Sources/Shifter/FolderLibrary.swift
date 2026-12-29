@@ -331,19 +331,22 @@ final class FolderLibrary {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
     }
 
-    func refreshFromDisk() {
+    func refreshFromDisk(selecting targetURL: URL? = nil) {
         guard !isCustomSelection, let dir = directoryURL else { return }
         let previousItem = currentItem
         let previousIndex = currentIndex
 
-        let newItems = scanDirectory(dir, includeHiddenURL: previousItem?.url)
-        if newItems == items {
+        let newItems = scanDirectory(dir, includeHiddenURL: targetURL ?? previousItem?.url)
+        if newItems == items && targetURL == nil {
             return
         }
 
         items = newItems
         if items.isEmpty {
             currentIndex = -1
+        } else if let target = targetURL?.standardizedFileURL,
+                  let idx = items.firstIndex(where: { $0.url == target }) {
+            currentIndex = idx
         } else if let prev = previousItem, let sameIdx = items.firstIndex(of: prev) {
             currentIndex = sameIdx
         } else {
@@ -351,5 +354,9 @@ final class FolderLibrary {
         }
 
         delegate?.folderLibraryDidUpdate(self, reason: .externalChange)
+    }
+
+    func suppressWatcherBriefly(seconds: TimeInterval = 0.6) {
+        ignoreWatcherUntil = Date().addingTimeInterval(seconds)
     }
 }

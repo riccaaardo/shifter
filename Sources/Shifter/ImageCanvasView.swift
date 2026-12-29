@@ -7,6 +7,7 @@ protocol ImageCanvasViewDelegate: AnyObject {
     func imageCanvasDidRequestPrevious(_ view: ImageCanvasView)
     func imageCanvas(_ view: ImageCanvasView, didDropURLs urls: [URL])
     func imageCanvas(_ view: ImageCanvasView, didUpdateZoom zoomPercent: Int, isFit: Bool)
+    func imageCanvasDidUpdateLayout(_ view: ImageCanvasView)
 }
 
 final class ImageCanvasView: NSView {
@@ -37,6 +38,22 @@ final class ImageCanvasView: NSView {
 
     var currentCGImage: CGImage? {
         decodedImage?.firstFrame
+    }
+
+    var orientedImagePixelSize: CGSize {
+        orientedPixelSize()
+    }
+
+    /// The visible rect of the oriented image in this view's coordinate space (bottom-left origin).
+    var displayedImageRect: CGRect {
+        let size = orientedPixelSize()
+        guard size.width > 0, size.height > 0 else { return .zero }
+        let scale = currentDisplayScale()
+        let w = size.width * scale
+        let h = size.height * scale
+        let cx = bounds.midX + panOffset.x
+        let cy = bounds.midY + panOffset.y
+        return CGRect(x: cx - w / 2.0, y: cy - h / 2.0, width: w, height: h)
     }
 
     var isZoomedIn: Bool {
@@ -283,6 +300,7 @@ final class ImageCanvasView: NSView {
         let backing = window?.backingScaleFactor ?? 2.0
         let zoomPercent = Int((scale * backing * 100.0).rounded())
         delegate?.imageCanvas(self, didUpdateZoom: max(1, zoomPercent), isFit: isFitToWindow)
+        delegate?.imageCanvasDidUpdateLayout(self)
     }
 
     // MARK: - Animated Image Playback

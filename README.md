@@ -20,7 +20,8 @@ So I built Shifter for that exact reason: to make shifting through images you do
 - **Live Finder sync**: Delete, add, or rename files directly in Finder and Shifter updates the gallery in real time.
 - **Zero external dependencies**: Written purely in Swift with native macOS frameworks (AppKit, ImageIO, AVKit, QuartzCore), with background preloading of adjacent images.
 - **Supported formats**: JPG, PNG, HEIC/HEIF, WebP, animated GIF (plus animated WebP/APNG), TIFF, BMP, ICO, AVIF, RAW (DNG, CR2, CR3, NEF, ARW, etc.), SVG, and short video clips (MP4, MOV, M4V).
-- **Classic control bar**: Fixed bottom toolbar with zoom, previous/next, slideshow/playback, 90° rotate left/right, flip, filmstrip toggle, info overlay, Reveal in Finder, Copy, and Trash.
+- **Classic control bar**: Fixed bottom toolbar with zoom, previous/next, slideshow/playback, 90° rotate left/right, flip, crop, resize, filmstrip toggle, info overlay, Reveal in Finder, Copy, and Trash.
+- **Quick Crop & Resize**: Interactive crop rectangle with aspect ratio presets (`Free`, `Original`, `1:1`, `4:3`, `16:9`, `3:2`) and a Paint-style resize dialog (pixels or percentage, lock aspect ratio, quick presets) — save either as a non-destructive copy or overwrite directly.
 - **Safe deletion with Undo**: `⌫` or `⌘⌫` moves the file to the macOS Trash and advances to the next item; `⌘Z` immediately restores it from Trash.
 - **Collapsible filmstrip**: Toggle the bottom thumbnail strip with `T` to quickly jump across large folders.
 - **Slideshow mode**: Start/stop with `S` (or `Space` on images), with configurable intervals (`2s`, `3s`, `5s`, `10s`) in the menu bar.
@@ -37,6 +38,8 @@ So I built Shifter for that exact reason: to make shifting through images you do
 | `0` / `1` | Fit to window / Actual size (100%) |
 | `R` / `L` (or `⌘]` / `⌘[`) | Rotate 90° clockwise / counter-clockwise |
 | `H` / `V` | Flip horizontal / vertical |
+| `C` | Crop image (interactive rectangle) |
+| `E` | Resize image (pixels or percentage) |
 | `⌘S` | Save rotation/flip to disk |
 | `T` | Toggle bottom filmstrip |
 | `I` | Cycle info overlay (compact / EXIF / hidden) |

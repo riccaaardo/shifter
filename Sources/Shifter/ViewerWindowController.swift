@@ -124,7 +124,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
                                     ImageCanvasViewDelegate,
                                     VideoCanvasViewDelegate,
                                     ControlBarViewDelegate,
-                                    FilmstripViewDelegate {
+                                    FilmstripViewDelegate,
+                                    CropOverlayViewDelegate {
 
     let library = FolderLibrary()
 
@@ -135,6 +136,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     private let emptyView = EmptyDropView()
     private let loadingIndicator = NSProgressIndicator()
     private let infoOverlay = InfoOverlayView()
+    private let cropOverlay = CropOverlayView()
     private let toastView = ToastView()
     private let filmstripView = FilmstripView()
     private let controlBar = ControlBarView()
@@ -146,6 +148,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     private var isChromeHidden: Bool = false
     private var infoMode: InfoOverlayMode = .compact
     private var isFullscreen: Bool = false
+    private var isCropping: Bool = false
+    private var activeResizeSheet: ResizeSheetController?
 
     private var currentMetadata: MediaMetadata?
     private var currentZoomPercent: Int = 100
@@ -185,7 +189,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             defer: false
         )
         window.title = "Shifter"
-        window.minSize = NSSize(width: 680, height: 440)
+        window.minSize = NSSize(width: 780, height: 460)
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(calibratedWhite: 0.08, alpha: 1.0)
         window.titlebarAppearsTransparent = false
@@ -244,6 +248,11 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         infoOverlay.isHidden = true
         stageContainer.addSubview(infoOverlay)
 
+        cropOverlay.translatesAutoresizingMaskIntoConstraints = false
+        cropOverlay.delegate = self
+        cropOverlay.isHidden = true
+        stageContainer.addSubview(cropOverlay)
+
         toastView.translatesAutoresizingMaskIntoConstraints = false
         stageContainer.addSubview(toastView)
 
@@ -298,6 +307,11 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             infoOverlay.leadingAnchor.constraint(greaterThanOrEqualTo: stageContainer.leadingAnchor, constant: 16),
             infoOverlay.trailingAnchor.constraint(lessThanOrEqualTo: stageContainer.trailingAnchor, constant: -16),
 
+            cropOverlay.leadingAnchor.constraint(equalTo: stageContainer.leadingAnchor),
+            cropOverlay.trailingAnchor.constraint(equalTo: stageContainer.trailingAnchor),
+            cropOverlay.topAnchor.constraint(equalTo: stageContainer.topAnchor),
+            cropOverlay.bottomAnchor.constraint(equalTo: stageContainer.bottomAnchor),
+
             toastView.centerXAnchor.constraint(equalTo: stageContainer.centerXAnchor),
             toastView.bottomAnchor.constraint(equalTo: stageContainer.bottomAnchor, constant: -18)
         ])
@@ -306,6 +320,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     // MARK: - Opening Files
 
     func open(urls: [URL]) {
+        exitCropMode()
         stopSlideshow(silent: true)
         library.open(urls: urls)
         showWindow(nil)
@@ -450,7 +465,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             isFilmstripVisible: isFilmstripVisible,
             isInfoVisible: infoMode != .hidden,
             isFullscreen: isFullscreen,
-            hasUnsavedTransform: hasUnsaved
+            hasUnsavedTransform: hasUnsaved,
+            isCropping: isCropping
         )
 
         updateInfoOverlay()
@@ -507,21 +523,25 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     // MARK: - Navigation & Actions
 
     @objc func navigateNext() {
+        exitCropMode()
         if isSlideshowRunning { stopSlideshow(silent: true) }
         library.goNext(wrap: true)
     }
 
     @objc func navigatePrevious() {
+        exitCropMode()
         if isSlideshowRunning { stopSlideshow(silent: true) }
         library.goPrevious(wrap: true)
     }
 
     @objc func navigateFirst() {
+        exitCropMode()
         if isSlideshowRunning { stopSlideshow(silent: true) }
         library.goFirst()
     }
 
     @objc func navigateLast() {
+        exitCropMode()
         if isSlideshowRunning { stopSlideshow(silent: true) }
         library.goLast()
     }
@@ -604,6 +624,148 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         } catch {
             toastView.show("Impossibile salvare: \(error.localizedDescription)")
         }
+    }
+
+    // MARK: - Crop & Resize
+
+    @objc func toggleCropMode() {
+        if isCropping {
+            exitCropMode()
+            return
+        }
+        guard let item = library.currentItem, item.kind == .image,
+              imageCanvas.currentCGImage != nil else {
+            return
+        }
+        if isSlideshowRunning { stopSlideshow(silent: true) }
+
+        imageCanvas.zoomToFit()
+        stageContainer.layoutSubtreeIfNeeded()
+
+        isCropping = true
+        cropOverlay.isHidden = false
+        cropOverlay.beginCropping(
+            imageRect: imageCanvas.displayedImageRect,
+            pixelSize: imageCanvas.orientedImagePixelSize,
+            canOverwrite: ImageCache.shared.canOverwrite(url: item.url)
+        )
+        updateUIState()
+    }
+
+    private func exitCropMode() {
+        guard isCropping else { return }
+        isCropping = false
+        cropOverlay.isHidden = true
+        updateUIState()
+    }
+
+    @objc func openResizeSheet() {
+        exitCropMode()
+        guard let window = window,
+              let item = library.currentItem, item.kind == .image,
+              let cgImage = imageCanvas.currentCGImage else {
+            return
+        }
+        if isSlideshowRunning { stopSlideshow(silent: true) }
+
+        let size = imageCanvas.orientedImagePixelSize
+        let currentW = max(1, Int(size.width.rounded()))
+        let currentH = max(1, Int(size.height.rounded()))
+        let transform = transformsByURL[item.url] ?? ImageTransform()
+
+        let sheet = ResizeSheetController(
+            fileName: item.fileName,
+            currentWidth: currentW,
+            currentHeight: currentH,
+            canOverwrite: ImageCache.shared.canOverwrite(url: item.url)
+        )
+        activeResizeSheet = sheet
+
+        sheet.present(over: window) { [weak self] result in
+            guard let self = self else { return }
+            self.activeResizeSheet = nil
+            guard let result = result else { return }
+
+            guard let resized = ImageCache.shared.resizeImage(
+                cgImage,
+                transform: transform,
+                targetWidth: result.targetWidth,
+                targetHeight: result.targetHeight
+            ) else {
+                self.toastView.show("Errore durante il ridimensionamento")
+                return
+            }
+
+            self.saveEditedImage(
+                resized,
+                sourceItem: item,
+                mode: result.mode,
+                copySuffix: "resized",
+                overwriteToast: "Ridimensionata a \(result.targetWidth) × \(result.targetHeight) px"
+            )
+        }
+    }
+
+    private func saveEditedImage(
+        _ edited: CGImage,
+        sourceItem: MediaItem,
+        mode: CropSaveMode,
+        copySuffix: String,
+        overwriteToast: String
+    ) {
+        library.suppressWatcherBriefly(seconds: 0.8)
+
+        switch mode {
+        case .overwrite:
+            do {
+                try ImageCache.shared.saveCGImage(edited, to: sourceItem.url)
+                transformsByURL.removeValue(forKey: sourceItem.url)
+                displayCurrentItem(crossfade: false)
+                toastView.show(overwriteToast)
+            } catch {
+                toastView.show("Impossibile salvare: \(error.localizedDescription)")
+            }
+
+        case .saveCopy:
+            let destURL = ImageCache.shared.uniqueCopyURL(for: sourceItem.url, suffix: copySuffix)
+            do {
+                try ImageCache.shared.saveCGImage(edited, to: destURL)
+                library.refreshFromDisk(selecting: destURL)
+                toastView.show("Copia salvata: \(destURL.lastPathComponent)")
+            } catch {
+                toastView.show("Impossibile salvare la copia: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    // MARK: - CropOverlayViewDelegate
+
+    func cropOverlayDidCancel(_ view: CropOverlayView) {
+        exitCropMode()
+    }
+
+    func cropOverlay(_ view: CropOverlayView, didConfirmNormalizedRect rect: CGRect, mode: CropSaveMode) {
+        guard let item = library.currentItem, item.kind == .image,
+              let cgImage = imageCanvas.currentCGImage else {
+            exitCropMode()
+            return
+        }
+
+        let transform = transformsByURL[item.url] ?? ImageTransform()
+        guard let cropped = ImageCache.shared.cropImage(cgImage, transform: transform, normalizedTopLeftRect: rect) else {
+            exitCropMode()
+            toastView.show("Errore durante il ritaglio")
+            return
+        }
+
+        exitCropMode()
+        saveEditedImage(
+            cropped,
+            sourceItem: item,
+            mode: mode,
+            copySuffix: "crop",
+            overwriteToast: "Ritaglio salvato (\(cropped.width) × \(cropped.height) px)"
+        )
     }
 
     @objc func moveCurrentToTrash() {
@@ -769,6 +931,23 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     private func handleKeyDown(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
+        // When cropping, Esc cancels and Return saves a copy
+        if isCropping {
+            if event.keyCode == 53 { // Escape
+                exitCropMode()
+                return true
+            }
+            if event.keyCode == 36 || event.keyCode == 76 { // Return / Enter
+                cropOverlay.triggerConfirm(mode: .saveCopy)
+                return true
+            }
+            if let ch = event.charactersIgnoringModifiers?.lowercased(), ch == "c", !mods.contains(.command) {
+                exitCropMode()
+                return true
+            }
+            return true
+        }
+
         // Command + Backspace -> Trash
         if mods == .command && (event.keyCode == 51 || event.keyCode == 117) {
             moveCurrentToTrash()
@@ -856,6 +1035,12 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         case "v":
             flipVertical()
             return true
+        case "c":
+            toggleCropMode()
+            return true
+        case "e":
+            openResizeSheet()
+            return true
         case "t":
             toggleFilmstrip()
             return true
@@ -930,6 +1115,12 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         updateUIState()
     }
 
+    func imageCanvasDidUpdateLayout(_ view: ImageCanvasView) {
+        if isCropping {
+            cropOverlay.updateImageRect(view.displayedImageRect, pixelSize: view.orientedImagePixelSize)
+        }
+    }
+
     // MARK: - VideoCanvasViewDelegate
 
     func videoCanvasDidDoubleClick(_ view: VideoCanvasView) {
@@ -957,6 +1148,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     // MARK: - FilmstripViewDelegate
 
     func filmstripView(_ view: FilmstripView, didSelectIndex index: Int) {
+        exitCropMode()
         if isSlideshowRunning { stopSlideshow(silent: true) }
         library.select(index: index)
     }
@@ -980,6 +1172,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     func controlBarDidTapRotateLeft() { rotateLeft() }
     func controlBarDidTapRotateRight() { rotateRight() }
     func controlBarDidTapFlipHorizontal() { flipHorizontal() }
+    func controlBarDidTapCrop() { toggleCropMode() }
+    func controlBarDidTapResize() { openResizeSheet() }
     func controlBarDidTapSaveTransform() { saveCurrentTransform() }
     func controlBarDidTapFilmstrip() { toggleFilmstrip() }
     func controlBarDidTapInfo() { cycleInfoOverlay() }
