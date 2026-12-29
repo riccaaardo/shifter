@@ -125,7 +125,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
                                     VideoCanvasViewDelegate,
                                     ControlBarViewDelegate,
                                     FilmstripViewDelegate,
-                                    CropOverlayViewDelegate {
+                                    CropOverlayViewDelegate,
+                                    CropToolbarViewDelegate {
 
     let library = FolderLibrary()
 
@@ -140,6 +141,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     private let toastView = ToastView()
     private let filmstripView = FilmstripView()
     private let controlBar = ControlBarView()
+    private let cropToolbar = CropToolbarView()
 
     private var filmstripHeightConstraint: NSLayoutConstraint!
     private var controlBarHeightConstraint: NSLayoutConstraint!
@@ -265,6 +267,11 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         controlBar.delegate = self
         rootView.addSubview(controlBar)
 
+        cropToolbar.translatesAutoresizingMaskIntoConstraints = false
+        cropToolbar.delegate = self
+        cropToolbar.isHidden = true
+        rootView.addSubview(cropToolbar)
+
         filmstripHeightConstraint = filmstripView.heightAnchor.constraint(equalToConstant: 0)
         controlBarHeightConstraint = controlBar.heightAnchor.constraint(equalToConstant: 56)
 
@@ -273,6 +280,11 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             controlBar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
             controlBar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
             controlBarHeightConstraint,
+
+            cropToolbar.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+            cropToolbar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            cropToolbar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+            cropToolbar.heightAnchor.constraint(equalTo: controlBar.heightAnchor),
 
             filmstripView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             filmstripView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
@@ -473,7 +485,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func updateInfoOverlay() {
-        guard let item = library.currentItem, !isChromeHidden, infoMode != .hidden else {
+        guard let item = library.currentItem, !isChromeHidden, !isCropping, infoMode != .hidden else {
             infoOverlay.isHidden = true
             return
         }
@@ -639,15 +651,27 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         }
         if isSlideshowRunning { stopSlideshow(silent: true) }
 
-        imageCanvas.zoomToFit()
-        stageContainer.layoutSubtreeIfNeeded()
+        // Ensure bottom bar is visible during crop mode even if chrome was hidden (Tab)
+        if isChromeHidden {
+            controlBarHeightConstraint.constant = 56
+        }
 
+        let canOverwrite = ImageCache.shared.canOverwrite(url: item.url)
         isCropping = true
+        controlBar.isHidden = true
+        cropToolbar.configure(canOverwrite: canOverwrite)
+        cropToolbar.isHidden = false
+
+        // Give breathing margin around the image so top/bottom/side handles never hit window or bar edges
+        imageCanvas.fitPadding = 22
+        imageCanvas.zoomToFit(animated: false)
+        rootView.layoutSubtreeIfNeeded()
+
         cropOverlay.isHidden = false
         cropOverlay.beginCropping(
             imageRect: imageCanvas.displayedImageRect,
             pixelSize: imageCanvas.orientedImagePixelSize,
-            canOverwrite: ImageCache.shared.canOverwrite(url: item.url)
+            canOverwrite: canOverwrite
         )
         updateUIState()
     }
@@ -656,6 +680,14 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         guard isCropping else { return }
         isCropping = false
         cropOverlay.isHidden = true
+        cropToolbar.isHidden = true
+        controlBar.isHidden = isChromeHidden
+        if isChromeHidden {
+            controlBarHeightConstraint.constant = 0
+        }
+        imageCanvas.fitPadding = 0
+        imageCanvas.zoomToFit(animated: false)
+        rootView.layoutSubtreeIfNeeded()
         updateUIState()
     }
 
@@ -738,7 +770,23 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         }
     }
 
-    // MARK: - CropOverlayViewDelegate
+    // MARK: - CropOverlayViewDelegate & CropToolbarViewDelegate
+
+    func cropToolbar(_ view: CropToolbarView, didSelectPreset preset: CropAspectPreset) {
+        cropOverlay.applyPreset(preset)
+    }
+
+    func cropToolbarDidTapCancel() {
+        exitCropMode()
+    }
+
+    func cropToolbarDidTapOverwrite() {
+        cropOverlay.triggerConfirm(mode: .overwrite)
+    }
+
+    func cropToolbarDidTapSaveCopy() {
+        cropOverlay.triggerConfirm(mode: .saveCopy)
+    }
 
     func cropOverlayDidCancel(_ view: CropOverlayView) {
         exitCropMode()

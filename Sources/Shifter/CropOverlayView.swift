@@ -5,6 +5,169 @@ enum CropSaveMode {
     case overwrite
 }
 
+enum CropAspectPreset: Int, CaseIterable {
+    case free = 0
+    case original
+    case square
+    case fourThree
+    case sixteenNine
+    case threeTwo
+
+    var title: String {
+        switch self {
+        case .free: return "Libero"
+        case .original: return "Originale"
+        case .square: return "1:1"
+        case .fourThree: return "4:3"
+        case .sixteenNine: return "16:9"
+        case .threeTwo: return "3:2"
+        }
+    }
+
+    func ratio(originalPixelSize: CGSize) -> CGFloat? {
+        switch self {
+        case .free: return nil
+        case .original:
+            guard originalPixelSize.height > 0 else { return nil }
+            return originalPixelSize.width / originalPixelSize.height
+        case .square: return 1.0
+        case .fourThree: return 4.0 / 3.0
+        case .sixteenNine: return 16.0 / 9.0
+        case .threeTwo: return 3.0 / 2.0
+        }
+    }
+}
+
+protocol CropToolbarViewDelegate: AnyObject {
+    func cropToolbar(_ view: CropToolbarView, didSelectPreset preset: CropAspectPreset)
+    func cropToolbarDidTapCancel()
+    func cropToolbarDidTapOverwrite()
+    func cropToolbarDidTapSaveCopy()
+}
+
+/// Docked bottom bar displayed in place of ControlBarView while cropping (zero image overlap).
+final class CropToolbarView: NSView {
+    weak var delegate: CropToolbarViewDelegate?
+
+    private let backgroundView = NSVisualEffectView()
+    private let topBorder = NSView()
+    private let titleLabel = NSTextField(labelWithString: "Ritaglio")
+    private let presetControl = NSSegmentedControl()
+    private let cancelButton = NSButton(title: "Annulla", target: nil, action: nil)
+    private let overwriteButton = NSButton(title: "Sovrascrivi", target: nil, action: nil)
+    private let saveCopyButton = NSButton(title: "Salva copia", target: nil, action: nil)
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setup()
+    }
+
+    private func setup() {
+        wantsLayer = true
+
+        backgroundView.translatesAutoresizingMaskIntoConstraints = false
+        backgroundView.material = .hudWindow
+        backgroundView.blendingMode = .withinWindow
+        backgroundView.state = .active
+        backgroundView.appearance = NSAppearance(named: .darkAqua)
+        addSubview(backgroundView)
+
+        topBorder.translatesAutoresizingMaskIntoConstraints = false
+        topBorder.wantsLayer = true
+        topBorder.layer?.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 0.12).cgColor
+        addSubview(topBorder)
+
+        titleLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+        titleLabel.textColor = NSColor(calibratedWhite: 0.85, alpha: 1.0)
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(titleLabel)
+
+        presetControl.segmentCount = CropAspectPreset.allCases.count
+        presetControl.trackingMode = .selectOne
+        presetControl.segmentStyle = .rounded
+        presetControl.controlSize = .regular
+        for preset in CropAspectPreset.allCases {
+            presetControl.setLabel(preset.title, forSegment: preset.rawValue)
+        }
+        presetControl.selectedSegment = CropAspectPreset.free.rawValue
+        presetControl.target = self
+        presetControl.action = #selector(presetChanged)
+        presetControl.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(presetControl)
+
+        cancelButton.bezelStyle = .rounded
+        cancelButton.controlSize = .regular
+        cancelButton.target = self
+        cancelButton.action = #selector(tapCancel)
+
+        overwriteButton.bezelStyle = .rounded
+        overwriteButton.controlSize = .regular
+        overwriteButton.target = self
+        overwriteButton.action = #selector(tapOverwrite)
+
+        saveCopyButton.bezelStyle = .rounded
+        saveCopyButton.controlSize = .regular
+        saveCopyButton.bezelColor = .controlAccentColor
+        saveCopyButton.target = self
+        saveCopyButton.action = #selector(tapSaveCopy)
+
+        let rightStack = NSStackView(views: [cancelButton, overwriteButton, saveCopyButton])
+        rightStack.orientation = .horizontal
+        rightStack.alignment = .centerY
+        rightStack.spacing = 8
+        rightStack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rightStack)
+
+        let topBorderHeight = topBorder.heightAnchor.constraint(equalToConstant: 1)
+        topBorderHeight.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            backgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            backgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            backgroundView.topAnchor.constraint(equalTo: topAnchor),
+            backgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            topBorder.leadingAnchor.constraint(equalTo: leadingAnchor),
+            topBorder.trailingAnchor.constraint(equalTo: trailingAnchor),
+            topBorder.topAnchor.constraint(equalTo: topAnchor),
+            topBorderHeight,
+
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            presetControl.centerXAnchor.constraint(equalTo: centerXAnchor),
+            presetControl.centerYAnchor.constraint(equalTo: centerYAnchor),
+            presetControl.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: 12),
+            presetControl.trailingAnchor.constraint(lessThanOrEqualTo: rightStack.leadingAnchor, constant: -12),
+
+            rightStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            rightStack.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    func configure(canOverwrite: Bool) {
+        presetControl.selectedSegment = CropAspectPreset.free.rawValue
+        overwriteButton.isEnabled = canOverwrite
+        overwriteButton.toolTip = canOverwrite
+            ? "Sovrascrive il file originale"
+            : "Questo formato non supporta la sovrascrittura diretta — usa Salva copia"
+    }
+
+    @objc private func presetChanged() {
+        guard let preset = CropAspectPreset(rawValue: presetControl.selectedSegment) else { return }
+        delegate?.cropToolbar(self, didSelectPreset: preset)
+    }
+
+    @objc private func tapCancel() { delegate?.cropToolbarDidTapCancel() }
+    @objc private func tapOverwrite() { delegate?.cropToolbarDidTapOverwrite() }
+    @objc private func tapSaveCopy() { delegate?.cropToolbarDidTapSaveCopy() }
+}
+
 protocol CropOverlayViewDelegate: AnyObject {
     func cropOverlayDidCancel(_ view: CropOverlayView)
     func cropOverlay(_ view: CropOverlayView, didConfirmNormalizedRect rect: CGRect, mode: CropSaveMode)
@@ -21,58 +184,18 @@ final class CropOverlayView: NSView {
         case bottomLeft, left
     }
 
-    private enum AspectPreset: Int, CaseIterable {
-        case free = 0
-        case original
-        case square
-        case fourThree
-        case sixteenNine
-        case threeTwo
-
-        var title: String {
-            switch self {
-            case .free: return "Libero"
-            case .original: return "Originale"
-            case .square: return "1:1"
-            case .fourThree: return "4:3"
-            case .sixteenNine: return "16:9"
-            case .threeTwo: return "3:2"
-            }
-        }
-
-        func ratio(originalPixelSize: CGSize) -> CGFloat? {
-            switch self {
-            case .free: return nil
-            case .original:
-                guard originalPixelSize.height > 0 else { return nil }
-                return originalPixelSize.width / originalPixelSize.height
-            case .square: return 1.0
-            case .fourThree: return 4.0 / 3.0
-            case .sixteenNine: return 16.0 / 9.0
-            case .threeTwo: return 3.0 / 2.0
-            }
-        }
-    }
-
     private var imageRect: CGRect = .zero
     private var imagePixelSize: CGSize = .zero
     private var canOverwrite: Bool = true
 
     /// Normalized crop rect in top-left origin coordinates (0..1)
     private var normalizedCrop: CGRect = CGRect(x: 0.08, y: 0.08, width: 0.84, height: 0.84)
-    private var selectedPreset: AspectPreset = .free
+    private var selectedPreset: CropAspectPreset = .free
 
     private var activeHandle: DragHandle = .none
     private var dragStartPoint: NSPoint = .zero
     private var dragStartCropRect: CGRect = .zero
     private var trackingArea: NSTrackingArea?
-
-    // Floating toolbar
-    private let toolbarPill = NSVisualEffectView()
-    private let presetControl = NSSegmentedControl()
-    private let cancelButton = NSButton(title: "Annulla", target: nil, action: nil)
-    private let overwriteButton = NSButton(title: "Sovrascrivi", target: nil, action: nil)
-    private let saveCopyButton = NSButton(title: "Salva copia", target: nil, action: nil)
 
     private let minCropPoints: CGFloat = 24.0
     private let handleHitRadius: CGFloat = 14.0
@@ -90,71 +213,6 @@ final class CropOverlayView: NSView {
     private func setup() {
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
-
-        toolbarPill.translatesAutoresizingMaskIntoConstraints = false
-        toolbarPill.material = .hudWindow
-        toolbarPill.blendingMode = .withinWindow
-        toolbarPill.state = .active
-        toolbarPill.appearance = NSAppearance(named: .darkAqua)
-        toolbarPill.wantsLayer = true
-        toolbarPill.layer?.cornerRadius = 12
-        toolbarPill.layer?.borderWidth = 1
-        toolbarPill.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.16).cgColor
-        addSubview(toolbarPill)
-
-        presetControl.segmentCount = AspectPreset.allCases.count
-        presetControl.trackingMode = .selectOne
-        presetControl.segmentStyle = .rounded
-        presetControl.controlSize = .small
-        for preset in AspectPreset.allCases {
-            presetControl.setLabel(preset.title, forSegment: preset.rawValue)
-        }
-        presetControl.selectedSegment = AspectPreset.free.rawValue
-        presetControl.target = self
-        presetControl.action = #selector(presetChanged)
-
-        cancelButton.bezelStyle = .rounded
-        cancelButton.controlSize = .regular
-        cancelButton.target = self
-        cancelButton.action = #selector(tapCancel)
-
-        overwriteButton.bezelStyle = .rounded
-        overwriteButton.controlSize = .regular
-        overwriteButton.target = self
-        overwriteButton.action = #selector(tapOverwrite)
-
-        saveCopyButton.bezelStyle = .rounded
-        saveCopyButton.controlSize = .regular
-        saveCopyButton.keyEquivalent = "\r"
-        saveCopyButton.bezelColor = .controlAccentColor
-        saveCopyButton.target = self
-        saveCopyButton.action = #selector(tapSaveCopy)
-
-        let divider = NSView()
-        divider.translatesAutoresizingMaskIntoConstraints = false
-        divider.wantsLayer = true
-        divider.layer?.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 0.18).cgColor
-        NSLayoutConstraint.activate([
-            divider.widthAnchor.constraint(equalToConstant: 1),
-            divider.heightAnchor.constraint(equalToConstant: 20)
-        ])
-
-        let stack = NSStackView(views: [presetControl, divider, cancelButton, overwriteButton, saveCopyButton])
-        stack.orientation = .horizontal
-        stack.alignment = .centerY
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        toolbarPill.addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            toolbarPill.centerXAnchor.constraint(equalTo: centerXAnchor),
-            toolbarPill.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
-
-            stack.leadingAnchor.constraint(equalTo: toolbarPill.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: toolbarPill.trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: toolbarPill.topAnchor, constant: 8),
-            stack.bottomAnchor.constraint(equalTo: toolbarPill.bottomAnchor, constant: -8)
-        ])
     }
 
     func beginCropping(imageRect: CGRect, pixelSize: CGSize, canOverwrite: Bool) {
@@ -162,18 +220,48 @@ final class CropOverlayView: NSView {
         self.imagePixelSize = pixelSize
         self.canOverwrite = canOverwrite
         self.selectedPreset = .free
-        self.presetControl.selectedSegment = AspectPreset.free.rawValue
         self.normalizedCrop = CGRect(x: 0.08, y: 0.08, width: 0.84, height: 0.84)
-        self.overwriteButton.isEnabled = canOverwrite
-        self.overwriteButton.toolTip = canOverwrite
-            ? "Sovrascrive il file originale"
-            : "Questo formato non supporta la sovrascrittura diretta — usa Salva copia"
         needsDisplay = true
     }
 
     func updateImageRect(_ rect: CGRect, pixelSize: CGSize) {
         self.imageRect = rect
         self.imagePixelSize = pixelSize
+        needsDisplay = true
+    }
+
+    func applyPreset(_ preset: CropAspectPreset) {
+        selectedPreset = preset
+        guard let ratio = preset.ratio(originalPixelSize: imagePixelSize),
+              imageRect.width > 0, imageRect.height > 0 else {
+            needsDisplay = true
+            return
+        }
+
+        let current = currentCropViewRect()
+        let center = CGPoint(x: current.midX, y: current.midY)
+        var targetW = current.width
+        var targetH = targetW / ratio
+
+        if targetH > current.height {
+            targetH = current.height
+            targetW = targetH * ratio
+        }
+
+        if targetW < imageRect.width * 0.25 && targetH < imageRect.height * 0.25 {
+            let maxW = imageRect.width * 0.85
+            let maxH = imageRect.height * 0.85
+            targetW = maxW
+            targetH = targetW / ratio
+            if targetH > maxH {
+                targetH = maxH
+                targetW = targetH * ratio
+            }
+        }
+
+        var rect = CGRect(x: center.x - targetW / 2, y: center.y - targetH / 2, width: targetW, height: targetH)
+        rect = clampRect(rect, inside: imageRect)
+        setNormalizedCrop(fromViewRect: rect)
         needsDisplay = true
     }
 
@@ -213,46 +301,6 @@ final class CropOverlayView: NSView {
         let pw = max(1, Int((normalizedCrop.width * imagePixelSize.width).rounded()))
         let ph = max(1, Int((normalizedCrop.height * imagePixelSize.height).rounded()))
         return (pw, ph)
-    }
-
-    // MARK: - Aspect Ratio Presets
-
-    @objc private func presetChanged() {
-        guard let preset = AspectPreset(rawValue: presetControl.selectedSegment) else { return }
-        selectedPreset = preset
-        guard let ratio = preset.ratio(originalPixelSize: imagePixelSize),
-              imageRect.width > 0, imageRect.height > 0 else {
-            needsDisplay = true
-            return
-        }
-
-        // Fit the largest centered crop rect with the chosen aspect ratio inside the current crop or imageRect
-        let current = currentCropViewRect()
-        let center = CGPoint(x: current.midX, y: current.midY)
-        var targetW = current.width
-        var targetH = targetW / ratio
-
-        if targetH > current.height {
-            targetH = current.height
-            targetW = targetH * ratio
-        }
-
-        // If resulting box is tiny, expand up to 85% of imageRect
-        if targetW < imageRect.width * 0.25 && targetH < imageRect.height * 0.25 {
-            let maxW = imageRect.width * 0.85
-            let maxH = imageRect.height * 0.85
-            targetW = maxW
-            targetH = targetW / ratio
-            if targetH > maxH {
-                targetH = maxH
-                targetW = targetH * ratio
-            }
-        }
-
-        var rect = CGRect(x: center.x - targetW / 2, y: center.y - targetH / 2, width: targetW, height: targetH)
-        rect = clampRect(rect, inside: imageRect)
-        setNormalizedCrop(fromViewRect: rect)
-        needsDisplay = true
     }
 
     private func clampRect(_ rect: CGRect, inside container: CGRect) -> CGRect {
@@ -345,13 +393,11 @@ final class CropOverlayView: NSView {
         edges.lineWidth = 3.0
         edges.lineCapStyle = .round
 
-        // Top & Bottom
         edges.move(to: NSPoint(x: rect.midX - edgeBar / 2, y: rect.maxY))
         edges.line(to: NSPoint(x: rect.midX + edgeBar / 2, y: rect.maxY))
         edges.move(to: NSPoint(x: rect.midX - edgeBar / 2, y: rect.minY))
         edges.line(to: NSPoint(x: rect.midX + edgeBar / 2, y: rect.minY))
 
-        // Left & Right
         edges.move(to: NSPoint(x: rect.minX, y: rect.midY - edgeBar / 2))
         edges.line(to: NSPoint(x: rect.minX, y: rect.midY + edgeBar / 2))
         edges.move(to: NSPoint(x: rect.maxX, y: rect.midY - edgeBar / 2))
@@ -375,8 +421,7 @@ final class CropOverlayView: NSView {
 
         var bx = cropRect.midX - badgeW / 2
         var by = cropRect.maxY + 8
-        // If badge would go above view bounds, place it cleanly inside top of cropRect
-        if by + badgeH > bounds.maxY - 8 {
+        if by + badgeH > bounds.maxY - 6 {
             by = cropRect.maxY - badgeH - 8
         }
         bx = max(8, min(bounds.maxX - badgeW - 8, bx))
@@ -444,19 +489,11 @@ final class CropOverlayView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
-        if toolbarPill.frame.contains(pt) {
-            NSCursor.arrow.set()
-            return
-        }
         cursor(for: hitTestHandle(at: pt)).set()
     }
 
     override func mouseDown(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
-        if toolbarPill.frame.contains(pt) {
-            super.mouseDown(with: event)
-            return
-        }
         activeHandle = hitTestHandle(at: pt)
         dragStartPoint = pt
         dragStartCropRect = currentCropViewRect()
@@ -533,7 +570,6 @@ final class CropOverlayView: NSView {
         let minW = max(minSide, minSide * ratio)
         let minH = minW / ratio
 
-        // Corner drags anchor the opposite corner
         switch handle {
         case .topRight:
             let anchor = CGPoint(x: start.minX, y: start.minY)
@@ -610,19 +646,5 @@ final class CropOverlayView: NSView {
         default:
             return start
         }
-    }
-
-    // MARK: - Actions
-
-    @objc private func tapCancel() {
-        triggerCancel()
-    }
-
-    @objc private func tapOverwrite() {
-        triggerConfirm(mode: .overwrite)
-    }
-
-    @objc private func tapSaveCopy() {
-        triggerConfirm(mode: .saveCopy)
     }
 }

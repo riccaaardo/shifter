@@ -36,6 +36,15 @@ final class ImageCanvasView: NSView {
     private let minZoom: CGFloat = 0.05
     private let maxZoom: CGFloat = 20.0
 
+    /// Extra breathing padding around the fitted image (used in crop mode so edge handles are easy to grab)
+    var fitPadding: CGFloat = 0 {
+        didSet {
+            if isFitToWindow {
+                updateLayerLayout(animated: false)
+            }
+        }
+    }
+
     var currentCGImage: CGImage? {
         decodedImage?.firstFrame
     }
@@ -138,10 +147,10 @@ final class ImageCanvasView: NSView {
 
     // MARK: - Zoom Controls
 
-    func zoomToFit() {
+    func zoomToFit(animated: Bool = true) {
         isFitToWindow = true
         panOffset = .zero
-        updateLayerLayout(animated: true)
+        updateLayerLayout(animated: animated)
     }
 
     func zoomActualSize() {
@@ -221,9 +230,11 @@ final class ImageCanvasView: NSView {
 
     private func fitScale() -> CGFloat {
         let size = orientedPixelSize()
-        guard size.width > 0, size.height > 0, bounds.width > 0, bounds.height > 0 else { return 1.0 }
-        let scaleX = bounds.width / size.width
-        let scaleY = bounds.height / size.height
+        let availW = max(1, bounds.width - fitPadding * 2)
+        let availH = max(1, bounds.height - fitPadding * 2)
+        guard size.width > 0, size.height > 0, availW > 0, availH > 0 else { return 1.0 }
+        let scaleX = availW / size.width
+        let scaleY = availH / size.height
         let fit = min(scaleX, scaleY)
         // Avoid blowing up tiny icons (<200px) massively beyond crisp point size
         if max(size.width, size.height) < 200 {
