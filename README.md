@@ -20,8 +20,10 @@ So I built Shifter for that exact reason: to make shifting through images you do
 - **Live Finder sync**: Delete, add, or rename files directly in Finder and Shifter updates the gallery in real time.
 - **Zero external dependencies**: Written purely in Swift with native macOS frameworks (AppKit, ImageIO, AVKit, QuartzCore), with background preloading of adjacent images.
 - **Supported formats**: JPG, PNG, HEIC/HEIF, WebP, animated GIF (plus animated WebP/APNG), TIFF, BMP, ICO, AVIF, RAW (DNG, CR2, CR3, NEF, ARW, etc.), SVG, and short video clips (MP4, MOV, M4V).
-- **Classic control bar**: Fixed bottom toolbar with zoom, previous/next, slideshow/playback, 90° rotate left/right, flip, crop, resize, filmstrip toggle, info overlay, Reveal in Finder, Copy, and Trash.
+- **Classic control bar**: Fixed bottom toolbar with zoom, previous/next, slideshow/playback, 90° rotate left/right, flip, crop, resize, photo adjustments, filmstrip toggle, info overlay, Reveal in Finder, Copy, and Trash.
 - **Quick Crop & Resize**: Interactive crop rectangle with aspect ratio presets (`Free`, `Original`, `1:1`, `4:3`, `16:9`, `3:2`) and a Paint-style resize dialog (pixels or percentage, lock aspect ratio, quick presets) — save either as a non-destructive copy or overwrite directly.
+- **Apple Photos-style Adjustments & Red-Eye Removal**: Collapsible GPU-accelerated right sidebar (`A`) powered by CoreImage with Exposure, Brightness, Contrast, Highlights, Shadows, Saturation, Vibrance, Warmth, Tint, Hue, Sharpness, Noise Reduction, Vignette, Black & White, Auto-Enhance, Auto & click-to-fix Red-Eye removal, and hold-to-compare Original.
+- **Custom Presets & Batch Apply**: Save any set of adjustments as reusable named presets (stored locally as JSON) and apply them to a batch of selected photos from the current folder (`B`) — export to a `Modificate/` subfolder, side-by-side `_edited` copies, or overwrite directly with live progress.
 - **Safe deletion with Undo**: `⌫` or `⌘⌫` moves the file to the macOS Trash and advances to the next item; `⌘Z` immediately restores it from Trash.
 - **Collapsible filmstrip**: Toggle the bottom thumbnail strip with `T` to quickly jump across large folders.
 - **Slideshow mode**: Start/stop with `S` (or `Space` on images), with configurable intervals (`2s`, `3s`, `5s`, `10s`) in the menu bar.
@@ -30,16 +32,18 @@ So I built Shifter for that exact reason: to make shifting through images you do
 
 | Key | Action |
 | --- | --- |
-| `←` / `→` (or `A` / `D`) | Previous / next item |
+| `←` / `→` | Previous / next item |
 | `Home` / `End` | First / last item |
 | `F` / `Return` / Double-click | Toggle fullscreen |
-| `Esc` | Stop slideshow or exit fullscreen |
+| `Esc` | Stop slideshow, close edit/crop, or exit fullscreen |
 | `+` / `-` / Mouse wheel / Pinch | Zoom in / out |
 | `0` / `1` | Fit to window / Actual size (100%) |
 | `R` / `L` (or `⌘]` / `⌘[`) | Rotate 90° clockwise / counter-clockwise |
 | `H` / `V` | Flip horizontal / vertical |
 | `C` | Crop image (interactive rectangle) |
 | `E` | Resize image (pixels or percentage) |
+| `A` | Toggle photo adjustments & presets sidebar |
+| `B` | Batch apply preset to multiple photos |
 | `⌘S` | Save rotation/flip to disk |
 | `T` | Toggle bottom filmstrip |
 | `I` | Cycle info overlay (compact / EXIF / hidden) |

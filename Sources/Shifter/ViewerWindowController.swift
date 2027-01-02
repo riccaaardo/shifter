@@ -126,7 +126,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
                                     ControlBarViewDelegate,
                                     FilmstripViewDelegate,
                                     CropOverlayViewDelegate,
-                                    CropToolbarViewDelegate {
+                                    CropToolbarViewDelegate,
+                                    EditSidebarViewDelegate {
 
     let library = FolderLibrary()
 
@@ -142,16 +143,25 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     private let filmstripView = FilmstripView()
     private let controlBar = ControlBarView()
     private let cropToolbar = CropToolbarView()
+    private let editSidebar = EditSidebarView()
 
     private var filmstripHeightConstraint: NSLayoutConstraint!
     private var controlBarHeightConstraint: NSLayoutConstraint!
+    private var editSidebarWidthConstraint: NSLayoutConstraint!
 
     private var isFilmstripVisible: Bool = false
     private var isChromeHidden: Bool = false
     private var infoMode: InfoOverlayMode = .compact
     private var isFullscreen: Bool = false
     private var isCropping: Bool = false
+    private var isEditSidebarVisible: Bool = false
     private var activeResizeSheet: ResizeSheetController?
+    private var activeBatchSheet: BatchApplySheetController?
+
+    private var currentAdjustments = PhotoAdjustments()
+    private var lastRenderedPreviewCG: CGImage?
+    private var editPreviewGeneration: Int = 0
+    private var currentRedEyeRadius: Double = 0.025
 
     private var currentMetadata: MediaMetadata?
     private var currentZoomPercent: Int = 100
@@ -191,7 +201,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             defer: false
         )
         window.title = "Shifter"
-        window.minSize = NSSize(width: 780, height: 460)
+        window.minSize = NSSize(width: 820, height: 500)
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(calibratedWhite: 0.08, alpha: 1.0)
         window.titlebarAppearsTransparent = false
@@ -272,8 +282,14 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         cropToolbar.isHidden = true
         rootView.addSubview(cropToolbar)
 
+        editSidebar.translatesAutoresizingMaskIntoConstraints = false
+        editSidebar.delegate = self
+        editSidebar.isHidden = true
+        rootView.addSubview(editSidebar)
+
         filmstripHeightConstraint = filmstripView.heightAnchor.constraint(equalToConstant: 0)
         controlBarHeightConstraint = controlBar.heightAnchor.constraint(equalToConstant: 56)
+        editSidebarWidthConstraint = editSidebar.widthAnchor.constraint(equalToConstant: 0)
 
         NSLayoutConstraint.activate([
             controlBar.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
@@ -286,13 +302,18 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             cropToolbar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
             cropToolbar.heightAnchor.constraint(equalTo: controlBar.heightAnchor),
 
+            editSidebar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            editSidebar.topAnchor.constraint(equalTo: rootView.topAnchor),
+            editSidebar.bottomAnchor.constraint(equalTo: controlBar.topAnchor),
+            editSidebarWidthConstraint,
+
             filmstripView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
-            filmstripView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            filmstripView.trailingAnchor.constraint(equalTo: editSidebar.leadingAnchor),
             filmstripView.bottomAnchor.constraint(equalTo: controlBar.topAnchor),
             filmstripHeightConstraint,
 
             stageContainer.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
-            stageContainer.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            stageContainer.trailingAnchor.constraint(equalTo: editSidebar.leadingAnchor),
             stageContainer.topAnchor.constraint(equalTo: rootView.topAnchor),
             stageContainer.bottomAnchor.constraint(equalTo: filmstripView.topAnchor),
 
@@ -370,6 +391,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         let gen = loadGeneration
         spinnerWorkItem?.cancel()
         loadingIndicator.stopAnimation(nil)
+        resetActiveAdjustmentsForNewImage()
 
         guard let item = library.currentItem else {
             videoCanvas.stopAndClear()
@@ -388,6 +410,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         updateWindowTitle(for: item)
 
         if item.kind == .video {
+            if isEditSidebarVisible { closeEditSidebar() }
             imageCanvas.clear()
             imageCanvas.isHidden = true
             videoCanvas.isHidden = false
@@ -478,7 +501,8 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             isInfoVisible: infoMode != .hidden,
             isFullscreen: isFullscreen,
             hasUnsavedTransform: hasUnsaved,
-            isCropping: isCropping
+            isCropping: isCropping,
+            isEditingAdjustments: isEditSidebarVisible
         )
 
         updateInfoOverlay()
@@ -650,6 +674,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             return
         }
         if isSlideshowRunning { stopSlideshow(silent: true) }
+        if isEditSidebarVisible { closeEditSidebar() }
 
         // Ensure bottom bar is visible during crop mode even if chrome was hidden (Tab)
         if isChromeHidden {
@@ -816,6 +841,201 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         )
     }
 
+    // MARK: - Edit Adjustments Sidebar, Red-Eye & Batch Apply
+
+    @objc func toggleEditSidebar() {
+        if isEditSidebarVisible {
+            closeEditSidebar()
+            return
+        }
+        guard let item = library.currentItem, item.kind == .image,
+              imageCanvas.currentCGImage != nil else {
+            return
+        }
+        exitCropMode()
+        if isSlideshowRunning { stopSlideshow(silent: true) }
+
+        isEditSidebarVisible = true
+        editSidebar.isHidden = false
+        editSidebar.configure(
+            adjustments: currentAdjustments,
+            canOverwrite: ImageCache.shared.canOverwrite(url: item.url)
+        )
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            editSidebarWidthConstraint.animator().constant = 296
+            rootView.layoutSubtreeIfNeeded()
+        }
+        updateUIState()
+    }
+
+    private func closeEditSidebar() {
+        guard isEditSidebarVisible else { return }
+        isEditSidebarVisible = false
+        editSidebar.deactivateRedEyeTool()
+        imageCanvas.isRedEyeClickMode = false
+
+        // Discard unsaved adjustments preview when closing sidebar
+        currentAdjustments = PhotoAdjustments()
+        lastRenderedPreviewCG = nil
+        imageCanvas.setFilteredPreviewImage(nil)
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            editSidebarWidthConstraint.animator().constant = 0
+            rootView.layoutSubtreeIfNeeded()
+        }, completionHandler: { [weak self] in
+            guard let self = self else { return }
+            if !self.isEditSidebarVisible {
+                self.editSidebar.isHidden = true
+            }
+        })
+        updateUIState()
+    }
+
+    private func resetActiveAdjustmentsForNewImage() {
+        currentAdjustments = PhotoAdjustments()
+        lastRenderedPreviewCG = nil
+        editPreviewGeneration += 1
+        imageCanvas.isRedEyeClickMode = false
+        CoreImageProcessor.shared.clearPreviewCache()
+        if isEditSidebarVisible, let item = library.currentItem, item.kind == .image {
+            editSidebar.configure(
+                adjustments: currentAdjustments,
+                canOverwrite: ImageCache.shared.canOverwrite(url: item.url)
+            )
+        }
+    }
+
+    private func renderAdjustmentPreview() {
+        guard let cg = imageCanvas.currentCGImage else { return }
+        editPreviewGeneration += 1
+        let gen = editPreviewGeneration
+        let adj = currentAdjustments
+
+        if adj.isIdentity {
+            lastRenderedPreviewCG = nil
+            imageCanvas.setFilteredPreviewImage(nil)
+            return
+        }
+
+        CoreImageProcessor.shared.renderPreview(cgImage: cg, adjustments: adj) { [weak self] preview in
+            guard let self = self, self.editPreviewGeneration == gen else { return }
+            self.lastRenderedPreviewCG = preview
+            self.imageCanvas.setFilteredPreviewImage(preview)
+        }
+    }
+
+    @objc func openBatchApplySheet() {
+        openBatchApply(adjustments: currentAdjustments.forPreset(), selectedPresetID: nil)
+    }
+
+    private func openBatchApply(adjustments: PhotoAdjustments, selectedPresetID: UUID?) {
+        guard let window = window else { return }
+        let imageItems = library.items.filter { $0.kind == .image }
+        guard !imageItems.isEmpty else {
+            toastView.show("Nessuna immagine nella cartella corrente")
+            return
+        }
+        exitCropMode()
+        if isSlideshowRunning { stopSlideshow(silent: true) }
+
+        let sheet = BatchApplySheetController(
+            items: imageItems,
+            currentURL: library.currentItem?.url,
+            currentAdjustments: adjustments,
+            selectedPresetID: selectedPresetID
+        )
+        activeBatchSheet = sheet
+
+        sheet.present(over: window) { [weak self] summary in
+            guard let self = self else { return }
+            self.activeBatchSheet = nil
+            guard let summary = summary, summary.processedCount > 0 else { return }
+
+            switch summary.outputMode {
+            case .subfolder:
+                self.toastView.show("Batch completato: \(summary.processedCount) foto in Modificate/")
+            case .sideBySide:
+                self.library.refreshFromDisk()
+                self.toastView.show("Batch completato: \(summary.processedCount) copie salvate")
+            case .overwrite:
+                ImageCache.shared.clearAll()
+                self.displayCurrentItem(crossfade: false)
+                self.toastView.show("Batch completato: \(summary.processedCount) foto aggiornate")
+            }
+        }
+    }
+
+    // MARK: - EditSidebarViewDelegate
+
+    func editSidebar(_ view: EditSidebarView, didUpdateAdjustments adjustments: PhotoAdjustments) {
+        currentAdjustments = adjustments
+        renderAdjustmentPreview()
+    }
+
+    func editSidebar(_ view: EditSidebarView, didSetComparingOriginal comparing: Bool) {
+        if comparing {
+            imageCanvas.setFilteredPreviewImage(nil)
+            toastView.show("Originale", duration: 0.9)
+        } else {
+            imageCanvas.setFilteredPreviewImage(lastRenderedPreviewCG)
+        }
+    }
+
+    func editSidebar(_ view: EditSidebarView, didToggleRedEyeTool active: Bool, radius: Double) {
+        currentRedEyeRadius = radius
+        imageCanvas.isRedEyeClickMode = active
+        if active {
+            toastView.show("Clicca sulle pupille rosse sulla foto per correggerle", duration: 2.2)
+        }
+    }
+
+    func editSidebarDidTapSave(mode: CropSaveMode) {
+        guard let item = library.currentItem, item.kind == .image,
+              let cgImage = imageCanvas.currentCGImage,
+              !currentAdjustments.isIdentity else {
+            return
+        }
+
+        let transform = transformsByURL[item.url] ?? ImageTransform()
+        let adj = currentAdjustments
+        loadingIndicator.startAnimation(nil)
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let rendered = CoreImageProcessor.shared.renderFullResolution(cgImage: cgImage, transform: transform, adjustments: adj)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.loadingIndicator.stopAnimation(nil)
+                guard let rendered = rendered else {
+                    self.toastView.show("Errore durante il salvataggio delle modifiche")
+                    return
+                }
+                self.currentAdjustments = PhotoAdjustments()
+                self.lastRenderedPreviewCG = nil
+                self.imageCanvas.setFilteredPreviewImage(nil)
+                self.saveEditedImage(
+                    rendered,
+                    sourceItem: item,
+                    mode: mode,
+                    copySuffix: "edited",
+                    overwriteToast: "Modifiche salvate"
+                )
+            }
+        }
+    }
+
+    func editSidebarDidTapBatchApply(adjustments: PhotoAdjustments, selectedPresetID: UUID?) {
+        openBatchApply(adjustments: adjustments, selectedPresetID: selectedPresetID)
+    }
+
+    func editSidebarDidRequestClose() {
+        closeEditSidebar()
+    }
+
     @objc func moveCurrentToTrash() {
         guard library.currentItem != nil else { return }
         if isSlideshowRunning { stopSlideshow(silent: true) }
@@ -979,6 +1199,11 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     private func handleKeyDown(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
+        // Don't hijack typing if a text input ever has focus
+        if window?.firstResponder is NSTextView {
+            return false
+        }
+
         // When cropping, Esc cancels and Return saves a copy
         if isCropping {
             if event.keyCode == 53 { // Escape
@@ -1030,6 +1255,10 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             toggleFullscreen()
             return true
         case 53: // Escape
+            if isEditSidebarVisible {
+                closeEditSidebar()
+                return true
+            }
             if isSlideshowRunning {
                 stopSlideshow(silent: false)
                 return true
@@ -1065,7 +1294,10 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
             navigateNext()
             return true
         case "a":
-            navigatePrevious()
+            toggleEditSidebar()
+            return true
+        case "b":
+            openBatchApplySheet()
             return true
         case "r":
             if mods.contains(.shift) {
@@ -1169,6 +1401,12 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
         }
     }
 
+    func imageCanvas(_ view: ImageCanvasView, didClickRedEyeAtNormalizedTopLeft point: CGPoint) {
+        guard isEditSidebarVisible else { return }
+        let spot = RedEyePoint(x: Double(point.x), y: Double(point.y), radius: currentRedEyeRadius)
+        editSidebar.appendManualRedEyePoint(spot)
+    }
+
     // MARK: - VideoCanvasViewDelegate
 
     func videoCanvasDidDoubleClick(_ view: VideoCanvasView) {
@@ -1222,6 +1460,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate,
     func controlBarDidTapFlipHorizontal() { flipHorizontal() }
     func controlBarDidTapCrop() { toggleCropMode() }
     func controlBarDidTapResize() { openResizeSheet() }
+    func controlBarDidTapAdjust() { toggleEditSidebar() }
     func controlBarDidTapSaveTransform() { saveCurrentTransform() }
     func controlBarDidTapFilmstrip() { toggleFilmstrip() }
     func controlBarDidTapInfo() { cycleInfoOverlay() }

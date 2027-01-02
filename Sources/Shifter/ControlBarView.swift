@@ -12,6 +12,7 @@ protocol ControlBarViewDelegate: AnyObject {
     func controlBarDidTapFlipHorizontal()
     func controlBarDidTapCrop()
     func controlBarDidTapResize()
+    func controlBarDidTapAdjust()
     func controlBarDidTapSaveTransform()
     func controlBarDidTapFilmstrip()
     func controlBarDidTapInfo()
@@ -21,7 +22,7 @@ protocol ControlBarViewDelegate: AnyObject {
     func controlBarDidTapTrash()
 }
 
-final class HoverIconButton: NSButton {
+class HoverIconButton: NSButton {
     var hoverTintColor: NSColor? = nil
     var activeAccent: Bool = false {
         didSet { updateAppearance() }
@@ -145,6 +146,7 @@ final class ControlBarView: NSView {
     private let flipHButton = HoverIconButton()
     private let cropButton = HoverIconButton()
     private let resizeButton = HoverIconButton()
+    private let adjustButton = HoverIconButton()
 
     // Right buttons
     private let saveTransformButton = HoverIconButton()
@@ -196,6 +198,7 @@ final class ControlBarView: NSView {
         configureButton(flipHButton, symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right", tooltip: "Capovolgi orizzontalmente (H)", action: #selector(tapFlipH))
         configureButton(cropButton, symbol: "crop", tooltip: "Ritaglia immagine (C)", action: #selector(tapCrop))
         configureButton(resizeButton, symbol: "aspectratio", tooltip: "Ridimensiona immagine (E)", action: #selector(tapResize))
+        configureButton(adjustButton, symbol: "slider.horizontal.3", tooltip: "Modifica foto e preset (A)", action: #selector(tapAdjust))
 
         configureButton(saveTransformButton, symbol: "square.and.arrow.down", tooltip: "Salva rotazione su disco (⌘S)", action: #selector(tapSaveTransform))
         saveTransformButton.hoverTintColor = .systemGreen
@@ -218,7 +221,7 @@ final class ControlBarView: NSView {
             makeDivider(),
             rotateLeftButton, rotateRightButton, flipHButton,
             makeDivider(),
-            cropButton, resizeButton
+            cropButton, resizeButton, adjustButton
         ])
         centerStack.orientation = .horizontal
         centerStack.spacing = 5
@@ -321,7 +324,8 @@ final class ControlBarView: NSView {
         isInfoVisible: Bool,
         isFullscreen: Bool,
         hasUnsavedTransform: Bool,
-        isCropping: Bool
+        isCropping: Bool,
+        isEditingAdjustments: Bool
     ) {
         filmstripButton.isEnabled = hasMedia
         filmstripButton.activeAccent = isFilmstripVisible && hasMedia
@@ -373,6 +377,8 @@ final class ControlBarView: NSView {
         cropButton.isEnabled = hasMedia && !isVideo
         cropButton.activeAccent = isCropping && hasMedia && !isVideo
         resizeButton.isEnabled = hasMedia && !isVideo && !isCropping
+        adjustButton.isEnabled = hasMedia && !isVideo && !isCropping
+        adjustButton.activeAccent = isEditingAdjustments && hasMedia && !isVideo
 
         saveTransformButton.isHidden = !(hasMedia && !isVideo && hasUnsavedTransform)
         saveTransformButton.isEnabled = hasMedia && !isVideo && hasUnsavedTransform
@@ -402,6 +408,7 @@ final class ControlBarView: NSView {
     @objc private func tapFlipH() { delegate?.controlBarDidTapFlipHorizontal() }
     @objc private func tapCrop() { delegate?.controlBarDidTapCrop() }
     @objc private func tapResize() { delegate?.controlBarDidTapResize() }
+    @objc private func tapAdjust() { delegate?.controlBarDidTapAdjust() }
     @objc private func tapSaveTransform() { delegate?.controlBarDidTapSaveTransform() }
     @objc private func tapFullscreen() { delegate?.controlBarDidTapFullscreen() }
     @objc private func tapTrash() { delegate?.controlBarDidTapTrash() }

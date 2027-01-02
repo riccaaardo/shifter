@@ -8,6 +8,7 @@ protocol ImageCanvasViewDelegate: AnyObject {
     func imageCanvas(_ view: ImageCanvasView, didDropURLs urls: [URL])
     func imageCanvas(_ view: ImageCanvasView, didUpdateZoom zoomPercent: Int, isFit: Bool)
     func imageCanvasDidUpdateLayout(_ view: ImageCanvasView)
+    func imageCanvas(_ view: ImageCanvasView, didClickRedEyeAtNormalizedTopLeft point: CGPoint)
 }
 
 final class ImageCanvasView: NSView {
@@ -44,6 +45,14 @@ final class ImageCanvasView: NSView {
             }
         }
     }
+
+    var isRedEyeClickMode: Bool = false {
+        didSet {
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    private var filteredPreviewImage: CGImage?
 
     var currentCGImage: CGImage? {
         decodedImage?.firstFrame
@@ -106,6 +115,7 @@ final class ImageCanvasView: NSView {
     func display(_ decoded: DecodedImage?, transform: ImageTransform, crossfade: Bool = false) {
         stopAnimation()
         decodedImage = decoded
+        filteredPreviewImage = nil
         currentTransform = transform
         isFitToWindow = true
         panOffset = .zero
@@ -135,6 +145,14 @@ final class ImageCanvasView: NSView {
 
     func clear() {
         display(nil, transform: ImageTransform(), crossfade: false)
+    }
+
+    func setFilteredPreviewImage(_ cgImage: CGImage?) {
+        filteredPreviewImage = cgImage
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        imageLayer.contents = cgImage ?? decodedImage?.firstFrame
+        CATransaction.commit()
     }
 
     func applyTransform(_ transform: ImageTransform, animated: Bool = true) {
@@ -342,7 +360,28 @@ final class ImageCanvasView: NSView {
 
     // MARK: - Mouse & Trackpad Interactions
 
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isRedEyeClickMode {
+            addCursorRect(bounds, cursor: .crosshair)
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        if isRedEyeClickMode {
+            let viewPt = convert(event.locationInWindow, from: nil)
+            if let rootLayer = layer {
+                let layerPt = imageLayer.convert(viewPt, from: rootLayer)
+                let b = imageLayer.bounds
+                if b.width > 0, b.height > 0, b.contains(layerPt) {
+                    let nx = max(0, min(1, layerPt.x / b.width))
+                    let ny = max(0, min(1, 1.0 - (layerPt.y / b.height)))
+                    delegate?.imageCanvas(self, didClickRedEyeAtNormalizedTopLeft: CGPoint(x: nx, y: ny))
+                }
+            }
+            return
+        }
+
         if event.clickCount == 2 {
             delegate?.imageCanvasDidDoubleClick(self)
             return

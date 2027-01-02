@@ -123,6 +123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         imageMenu.addItem(.separator())
         imageMenu.addItem(makeItem("Ritaglia… (C)", action: #selector(ViewerWindowController.toggleCropMode), key: "", target: windowController))
         imageMenu.addItem(makeItem("Ridimensiona… (E)", action: #selector(ViewerWindowController.openResizeSheet), key: "", target: windowController))
+        imageMenu.addItem(makeItem("Modifica e preset… (A)", action: #selector(ViewerWindowController.toggleEditSidebar), key: "", target: windowController))
+        imageMenu.addItem(makeItem("Applica preset a più foto… (B)", action: #selector(ViewerWindowController.openBatchApplySheet), key: "", target: windowController))
         imageMenu.addItem(.separator())
         imageMenu.addItem(makeItem("Ripristina orientamento", action: #selector(ViewerWindowController.resetTransform), key: "", target: windowController))
         imageItem.submenu = imageMenu
